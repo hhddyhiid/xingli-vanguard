@@ -24,3 +24,11 @@ doctrine (v10-v17, kept in the task folder) were tried here: v10/v12/v13/v16/v17
 with kingsyakur but 0-2 with luka36 and 0-2 with iron-bastion (scoring 0 against it), because a
 missile squad that loses the drone duel has no eyes and no capture weight, and this build never
 won that duel reliably. The same-opponent comparison is why the hull squad was kept.
+
+--- additional tie-break rows (same fixed-seed method) ---
+v23 vs muse-by-forest seed 777040: 1-1  aggregate [9343, 17680]  games [(0,'hill_locked',[4681,1088]), (1,'hill_locked',[4662,16592])]
+v4  vs muse-by-forest seed 777040: 1-1  aggregate [16792, 22036] games [(0,'hill_locked',[8656,5845]), (1,'hill_locked',[8136,16191])]
+
+--- v27 (2 MBT + 2 scouts on the older 2 MBT + APC logic), rejected ---
+v27 vs kingsyakur   seed 777001: 1-1  aggregate [9267, 6280]    games [(1,'eliminated',[2807,1984]), (0,'hill_locked',[6460,4296])]
+v27 vs diqzhk-armor seed 777030: 1-1  aggregate [12262, 11159]  games [(0,'eliminated',[2915,7]), (1,'hill_locked',[9347,11152])]
