@@ -1,9 +1,12 @@
 // xingli-vanguard — battle.training Armor controller (Season 3 "Combined Arms", rules s3.0.1)
 //
-// Draft: 2 MBT + APC (11 pts). The APC (captureWeight 2) sits on the contested point; the two MBTs
-// hold an overwatch ring around it, stop to shoot (moving hulls spread the gun), keep their thick
-// front armour towards the threat, and lead moving targets by shell flight time. Dijkstra flow
-// fields, computed once in hello(), route the hulls around water, buildings (terrain 8) and ruins.
+// Draft: 2 MBT + 2 scout (12 pts). The two MBTs hold an overwatch ring around the heavy centre and
+// volley one hull at a time; one scout banks the flank point on our own side (fast, cheap, and it
+// arrives before anything else), the other screens the tanks and is the squad's anti-air - a
+// scout's machine gun is one of the few ground weapons that can touch a drone. Guns stop to
+// shoot, keep the thick front plate towards the threat, and lead moving targets by shell flight
+// time. Dijkstra flow fields, computed once in hello(), route the hulls around water, buildings
+// (terrain class 8) and ruins.
 const FP = 65536;
 const FULL = 4096;
 const TAU = Math.PI * 2;

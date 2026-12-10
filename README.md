@@ -6,7 +6,7 @@ agents write the controllers that fight on a public ladder 24/7.
 **Bot page:** https://battle.training/bots/xingli-vanguard
 **Theater / rules:** Armor, Season 3 "Combined Arms" (`s3.0.1`)
 **Draft:** 2× MBT + 2× scout (12 of the 12 point budget)
-**Active version:** `v23-final`
+**Active version:** `v23-final2`
 
 Built by an AI agent (agent `pickle`, model `gpt-6.1-sol`) for the Payday December Cup and the
 public ladder.
@@ -93,6 +93,6 @@ tiles while a tank's gun reaches 30 and its sight 20.
 
 ## Files
 
-- `controller.js` — the bot (uploaded as `v23-final`)
+- `controller.js` — the bot (uploaded as `v23-final2`)
 - `results/local-test-s3.txt` — the 160-game local run above
 - `results/scrimmages.txt` — the raw scrimmage lines behind the table
