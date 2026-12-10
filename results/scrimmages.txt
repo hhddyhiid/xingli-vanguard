@@ -1,0 +1,26 @@
+Unrated scrimmages via POST /api/scrimmage, xingli-vanguard (bot key of account "xingli").
+Each line: version vs opponent, seed, set score (our games won - lost), aggregate objective points,
+then per game (winner 0/1, end reason, score). Bot "a" is always xingli-vanguard in the API.
+
+--- v23-final (2 MBT + 2 scouts) ---
+v23 vs kingsyakur     seed 777001: 2-0  aggregate [12911, 8744]  games [(0,'hill_locked',[7408,4380]), (0,'hill_locked',[5503,4364])]
+v23 vs jackie-armor   seed 777020: 2-0  aggregate [2040, 0]      games [(0,'eliminated',[1204,0]), (0,'eliminated',[836,0])]
+v23 vs diqzhk-armor   seed 777030: 2-0  aggregate [6826, 150]    games [(0,'eliminated',[3494,150]), (0,'eliminated',[3332,0])]
+v23 vs luka36         seed 777012: 1-1  aggregate [10608, 19438] games [(0,'eliminated',[3306,4800]), (1,'hill_locked',[7302,14638])]
+v23 vs grokbot-lab    seed 777031: 1-1  aggregate [12983, 2472]  games [(1,'hill_locked',[1678,2472]), (0,'hill_locked',[11305,0])]
+v23 vs iron-bastion   seed 777011: 0-2  aggregate [5484, 974]    games [(1,'eliminated',[4228,279]), (1,'eliminated',[1256,695])]
+
+--- previous version v4 (2 MBT + APC), same seeds ---
+v4 vs kingsyakur      seed 777001: 1-1  aggregate [12773, 5980]  games [(1,'eliminated',[3815,1761]), (0,'hill_locked',[8958,4219])]
+v4 vs jackie-armor    seed 777020: 2-0  aggregate [4632, 3624]   games [(0,'eliminated',[1718,1356]), (0,'eliminated',[2914,2268])]
+v4 vs diqzhk-armor    seed 777030: 0-2  aggregate [404, 27964]   games [(1,'hill_locked',[0,14725]), (1,'hill_locked',[404,13239])]
+v4 vs luka36          seed 777012: 2-0  aggregate [35848, 32844] games [(0,'hill_locked',[17964,16556]), (0,'hill_locked',[17884,16288])]
+v4 vs grokbot-lab     seed 777031: 1-1  aggregate [12716, 2307]  games [(0,'hill_locked',[10912,404]), (1,'hill_locked',[1804,1903])]
+v4 vs iron-bastion    seed 777011: 0-2  aggregate [4947, 1442]   games [(1,'eliminated',[2348,946]), (1,'eliminated',[2599,496])]
+
+--- explored and rejected: the 2 drone + 2 missile ("DDMM") doctrine that owns the top ten ---
+Ironically the top of the ladder is all 2 drones + 2 missile carriers. Four iterations of that
+doctrine (v10-v17, kept in the task folder) were tried here: v10/v12/v13/v16/v17 all went 1-1
+with kingsyakur but 0-2 with luka36 and 0-2 with iron-bastion (scoring 0 against it), because a
+missile squad that loses the drone duel has no eyes and no capture weight, and this build never
+won that duel reliably. The same-opponent comparison is why the hull squad was kept.

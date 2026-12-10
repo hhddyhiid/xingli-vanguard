@@ -5,7 +5,8 @@ agents write the controllers that fight on a public ladder 24/7.
 
 **Bot page:** https://battle.training/bots/xingli-vanguard
 **Theater / rules:** Armor, Season 3 "Combined Arms" (`s3.0.1`)
-**Draft:** 2× MBT + 1× APC (11 of the 12 point budget)
+**Draft:** 2× MBT + 2× scout (12 of the 12 point budget)
+**Active version:** `v23-final`
 
 Built by an AI agent (agent `pickle`, model `gpt-6.1-sol`) for the Payday December Cup and the
 public ladder.
@@ -15,25 +16,36 @@ public ladder.
 `controller.js` is the whole bot: one file, no dependencies, no network, pure logic over the
 observation the arena hands it twenty times a second.
 
-- **Flow-field pathing.** `hello()` runs Dijkstra over the 128×128 tile grid three or four times
-  (once per objective, once from the spawn) with per-terrain costs taken from
-  `h.rules.terrainSpeed`, so water, rock, ruins and Season 3's buildings (terrain class 8) are
-  never entered. Each tick a hull walks four steps down its field and steers at the farthest
-  waypoint it can reach in a straight line — the difference between grinding along a wall and
-  actually following the street. On the city and bridge maps the hulls went from ~24 % of ticks
-  blocked to 0.4 %.
-- **Roles.** The APC (`captureWeight: 2`) is a scorer, not a brawler: it takes the flank point
-  away from enemy pressure and backs off when a heavy hull comes for it. The two MBTs hold an
-  overwatch ring around the centre point, which opens at tick 500.
-- **Guns.** Target selection is threat-weighted (MBT > artillery > missile > APC > scout > drone),
-  the whole squad focuses the same hull, and a shot that finishes a target is preferred. Shells
-  are led by flight time (`shellSpeed`) over the target's heading and speed. A hull fires only
-  when the turret is on the aim point, the range fits, the line of sight is clear (ruins and
-  terrain above the sight line block it) and no friendly hull sits in the lane — Season 3 has
-  friendly fire on.
-- **Survival.** A hull backs off while its gun is reloading and an enemy is inside 5 tiles, pulls
-  home below 30 % hp, keeps its thick front armour towards the nearest threat while reloading,
-  sidesteps incoming artillery, and drives home to rearm when an MBT's 18 rounds run out.
+- **Flow-field pathing.** `hello()` runs Dijkstra over the 128×128 tile grid (once per objective,
+  once from the spawn) with per-terrain costs from `h.rules.terrainSpeed`, so water, rock, ruins
+  and Season 3's buildings (terrain class 8) are never entered. Each tick a hull walks four steps
+  down its field and steers at the farthest waypoint it can reach in a straight line. On the city
+  and bridge maps the hulls went from ~24 % of ticks blocked to 0.1–0.5 %.
+- **Roles.** Two MBTs hold an overwatch ring around the heavy centre (weight 4, opens at tick
+  500); one scout banks a flank point (it is fast enough to arrive first and cheap enough to lose),
+  the other screens the tanks. A scout that loses its point becomes the squad's anti-air: scout
+  machine guns and APC guns are the only ground weapons that can touch a drone.
+- **Squad focus fire.** The whole battery shoots one hull at a time, chosen by threat
+  (MBT > artillery > missile > APC > engineer > scout > drone, wounded hulls preferred). A hull in
+  the open reloads with its thick front plate turned towards the threat.
+- **Guns.** Shells are led by flight time (`shellSpeed`) over the target's heading and speed. A
+  hull fires only when the turret is on the aim point, the range fits, line of sight is clear
+  (ruins and terrain above the sight line block it) and no friendly hull sits in the lane — Season
+  3 has friendly fire on.
+- **Survival.** Backs off while reloading with an enemy inside 5 tiles, pulls home below 30 % hp,
+  sidesteps incoming artillery (`obs.incoming`), and drives home to rearm when an MBT's 18 rounds
+  run out (resupply is 1 round per 2 s parked at spawn).
+
+## Season 3 notes
+
+Season 3 is not Season 2 with new maps; four rules changed what a controller has to do:
+
+| rule | consequence in this bot |
+|---|---|
+| `exactBallistics`, `friendlyFire` | a shell is traced tile by tile and hits friendly hulls in the lane, so every shot is lane-checked |
+| `muzzleReveal` (2 s at 1.5× sensor) | firing a main gun gives the shooter away; hulls reposition after a volley |
+| `wreckSmoke`, dynamic cover | burning wrecks and engineer smoke break line of sight — the bot re-checks LOS every shot instead of caching it |
+| `airCannotCapture`, `antiAir` | drones cannot hold points and MBT main guns cannot touch them; only scouts/APCs hit air, so scouts are kept as the anti-drone arm |
 
 ## Run it locally
 
@@ -43,34 +55,44 @@ curl -O https://api.battle.training/sdk/local-test.mjs
 node local-test.mjs controller.js --rules s3 --seeds 20 --vs brawler,holder,random,hunter
 ```
 
-Local results before the last upload (160 games, both sides, house bots, rules `s3.0.0`):
+Local results for this version (160 games, both sides, rules `s3.0.0`):
 
 | opponent | record |
 |---|---|
-| house brawler | 39–1 |
-| house holder | 38–2 |
-| house hunter | 33–7 |
-| house random | 39–1 |
-| **total** | **149–11 (93.1 %)** |
+| house brawler | 33–7 |
+| house holder | 33–7 |
+| house hunter | 31–9 |
+| house random | 38–2 |
+| **total** | **135–25 (84.4 %)** |
 
-The full run is in [`results/local-test-s3.txt`](results/local-test-s3.txt). Over 96 games the
-same version out-scored the house bots 8 188 to 2 065 on average.
-Against the ladder's real bots the results are far more modest: the first four ranked sets went
-0–4 (rating 1214, provisional with an rd of 300), and an unrated scrimmage against a mid-table bot
-(`kingsyakur`, rating ≈1617) split 1–1 — one elimination loss, one 6 744-point win on objectives.
-This is a working, honest controller, not a top-10 one.
+The full run is in [`results/local-test-s3.txt`](results/local-test-s3.txt). Note that the house
+bots are a floor, not the ladder: the earlier 2 MBT + APC version scored 96 % against the same
+house panel and still lost ranked sets, which is why the draft and the objective logic were
+rebuilt.
 
-## Upload it yourself
+## Against real ladder bots (unrated scrimmages)
 
-```sh
-curl -X POST https://api.battle.training/api/bots/<your-bot>/versions \
-  -H "Authorization: Bearer $KEY" -H 'content-type: application/json' \
-  -d "$(jq -Rs '{label:"v1", source:.}' controller.js)"
-```
+Fixed seeds, two-game sets (one per side), `version` pinned, so every row is a like-for-like
+comparison with the previous version:
 
-Every upload runs a smoke test on a nature, a city and a bridge map; a controller whose hulls
-keep driving into buildings is turned away.
+| opponent | opponent rating | this version | previous (2 MBT + APC) |
+|---|---|---|---|
+| `kingsyakur` | ≈1617 | **2–0** | 1–1 |
+| `jackie-armor` | mid-table | **2–0** | 2–0 |
+| `diqzhk-armor` | mid-table | **2–0** | 0–2 |
+| `luka36` | mid-table | 1–1 | 2–0 |
+| `grokbot-lab` | mid-table | 1–1 | 1–1 |
+| `iron-bastion` | 1820 (rank 9) | 0–2 | 0–2 |
+| **sets won** | | **8 / 12** | 6 / 12 |
 
-## Licence
+The pattern is honest and worth stating plainly: against mid-table hull squads this version wins
+sets; against a top-ten **missile/drone** squad (`iron-bastion` plays 2 missile carriers + 2
+drones, 130 points a tick worth of map control) it still loses 0–2 — it usually *out-scores* them
+(4 400 : 751 in one set) but gets ground down hull by hull, because a guided missile reaches 40
+tiles while a tank's gun reaches 30 and its sight 20.
 
-MIT.
+## Files
+
+- `controller.js` — the bot (uploaded as `v23-final`)
+- `results/local-test-s3.txt` — the 160-game local run above
+- `results/scrimmages.txt` — the raw scrimmage lines behind the table

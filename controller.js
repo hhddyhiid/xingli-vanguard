@@ -149,7 +149,7 @@ globalThis.controller = {
   draft(h) {
     const d = h.draft;
     if (!d) return undefined;
-    const pick = ["mbt", "mbt", "apc"];
+    const pick = ["mbt", "mbt", "scout", "scout"];
     if (!pick.every(k => d.roster.includes(k))) return undefined;
     const cost = pick.reduce((c, k) => c + (d.costs[k] ?? 99), 0);
     return cost <= d.budget ? pick : undefined;
@@ -181,23 +181,8 @@ globalThis.controller = {
     const myAlive = [];
     for (const u of o.units) if (u.alive) myAlive.push(u);
 
-    let holder = null, mbtIdx = 0;
+    let holder = null, mbtIdx = 0, scoutIdx = 0;
     for (const u of myAlive) if (u.kind === "apc" && !holder) holder = u;
-    if (!holder) for (const u of myAlive) if (!holder || u.hp > holder.hp) holder = u;
-
-    // squad focus: the hull everyone should be shooting at this tick
-    let focus = null, fScore = -1e9;
-    if (o.contacts && o.contacts.length) {
-      let cx = 0, cy = 0;
-      for (const u of myAlive) { cx += u.x; cy += u.y; }
-      cx /= Math.max(1, myAlive.length); cy /= Math.max(1, myAlive.length);
-      for (const c of o.contacts) {
-        const heavy = c.kind === "mbt" || c.kind === "missile" || c.kind === "artillery" || c.kind === "apc";
-        const d = Math.hypot(c.x - cx, c.y - cy) / FP;
-        const s = (heavy ? 2.2 : 1) * (1 + (1 - c.hpFrac / 65536)) / (1 + d * 0.05);
-        if (s > fScore) { fScore = s; focus = c; }
-      }
-    }
 
     for (const u of o.units) {
       if (!u.alive) continue;
@@ -205,9 +190,17 @@ globalThis.controller = {
       const st = perUnit[u.id] || (perUnit[u.id] = { stuck: 0, back: 0, jink: 1, holdIdx: -1 });
       const order = { id: u.id };
       let myHold = null;
-      if (u.kind === "mbt" && holdSpots) {
-        if (st.holdIdx < 0) st.holdIdx = (mbtIdx++) % holdSpots.length;
+      if (st.duty === undefined) {
+        // duty: the APC (or the third MBT when there is none) scores a flank; the rest hold the centre ring
+        if (u.kind === "apc") st.duty = "flank";
+        else if (u.kind === "mbt" && mbtIdx++ === 2) st.duty = "flank";
+        else if (u.kind === "scout" && scoutIdx++ === 1) st.duty = "flank";
+        else st.duty = "centre";
+      }
+      if (st.duty === "centre" && holdSpots) {
+        if (st.holdIdx < 0) st.holdIdx = (st.dutyIdx = (st.dutyIdx || 0)) % holdSpots.length;
         myHold = holdSpots[st.holdIdx];
+        st.dutyIdx = (st.dutyIdx || 0) + 1;
       }
 
       // ---- target: heavy threats first (a scout's 8 dmg bounces off MBT armour), finish the wounded ----
@@ -221,8 +214,7 @@ globalThis.controller = {
           : c.kind === "apc" ? 2.5 : c.kind === "engineer" ? 2 : c.kind === "drone" ? 1 : 1.2;
         const estHp = c.hpFrac / 65536 * (R.units[c.kind] ? R.units[c.kind].hp : 60);
         const finish = estHp <= dmg * 1.05 ? 1.35 : 1; // a shot that kills is worth more than a chip
-        const shared = focus && c.id === focus.id ? 1.7 : 1; // the whole squad shoots the same hull
-        const s = threat * finish * shared / (1 + dt * 0.03);
+        const s = threat * finish / (1 + dt * 0.03);
         if (s > bestScore) { bestScore = s; target = c; }
       }
       const tDist = target ? Math.hypot(target.x - u.x, target.y - u.y) / FP : 999;
@@ -245,14 +237,10 @@ globalThis.controller = {
           st.back--;
           wantAngle = angTo(target.x, target.y, u.x, u.y);
           throttle = Math.round(FP * 0.65);
-        } else if (u.hp < spec.hp * 0.3 && target && tDist < 11) {
-          // badly hurt and still under the guns: pull back towards home rather than trade and die
-          const step = descend(u, fields.home);
-          if (step) { wantAngle = step.angle; throttle = Math.round(FP * 0.8); }
         } else if (u.ammo === 0) {
           const step = descend(u, fields.home);
           if (step) { wantAngle = step.angle; throttle = FP; }
-        } else if (u === holder) {
+        } else if (u === holder || st.duty === "flank") {
           // the APC is a scorer, not a brawler: it takes the far flank point (captureWeight 2) and
           // leaves the centre fight to the MBTs, backing off when a heavy hull comes for it
           const idx = pickFlank(u, o, st);
