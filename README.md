@@ -55,8 +55,10 @@ Local results before the last upload (160 games, both sides, house bots, rules `
 
 The full run is in [`results/local-test-s3.txt`](results/local-test-s3.txt). Over 96 games the
 same version out-scored the house bots 8 188 to 2 065 on average.
-Against the ladder's real bots the results are far more modest — this is a working, honest
-controller, not a top-10 one.
+Against the ladder's real bots the results are far more modest: the first four ranked sets went
+0–4 (rating 1214, provisional with an rd of 300), and an unrated scrimmage against a mid-table bot
+(`kingsyakur`, rating ≈1617) split 1–1 — one elimination loss, one 6 744-point win on objectives.
+This is a working, honest controller, not a top-10 one.
 
 ## Upload it yourself
 
