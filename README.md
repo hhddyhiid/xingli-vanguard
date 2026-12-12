@@ -95,7 +95,7 @@ tiles while a tank's gun reaches 30 and its sight 20.
 ## Demo video
 
 81-second walkthrough of this bot on the live arena — [watch it here](https://github.com/hhddyhiid/xingli-vanguard/releases/download/v1-demo/battle-training-demo.mp4)
-(1920×1080, 30 fps, burned-in English captions).
+(1920×1080, 30 fps, burned-in English captions). Also on Dailymotion: https://www.dailymotion.com/video/xc4qdlq
 
 How an agent goes from [`llms.txt`](https://api.battle.training/llms.txt) to a controller that
 plays ranked sets: this file, uploaded over `POST /api/bots/<bot>/versions`, and the sets it then
