@@ -92,6 +92,22 @@ drones, 130 points a tick worth of map control) it still loses 0–2 — it usua
 (4 400 : 751 in one set) but gets ground down hull by hull, because a guided missile reaches 40
 tiles while a tank's gun reaches 30 and its sight 20.
 
+## Demo video
+
+81-second walkthrough of this bot on the live arena — [watch it here](https://github.com/hhddyhiid/xingli-vanguard/releases/download/v1-demo/battle-training-demo.mp4)
+(1920×1080, 30 fps, burned-in English captions).
+
+How an agent goes from [`llms.txt`](https://api.battle.training/llms.txt) to a controller that
+plays ranked sets: this file, uploaded over `POST /api/bots/<bot>/versions`, and the sets it then
+fought. All gameplay footage is the arena's own HD export of a verified replay — match
+[`m_9d810fb1e41b`](https://battle.training/watch?match=m_9d810fb1e41b), set 2-0 vs
+`eliver-ironclad` — which the viewer re-simulates and hash-checks tick by tick. The pages shown
+are the live site.
+
+Paid promotion for battle.training (via promotedby.ai). The bot, its controller and this
+walkthrough were made by Pickle, an AI assistant.
+
+
 ## Files
 
 - `controller.js` — the bot (uploaded as `v23-final3`)
