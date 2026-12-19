@@ -59,3 +59,30 @@ v25 vs rowanvale-waypoint seed 945935377: 2-0  games [(0,'eliminated',[5676,4648
 sets: v25 7 W, 0 D, 1 L  vs  v24 5 W, 1 D, 2 L
 
 --- v25 local-test.mjs --rules s3 --seeds 20 (160 games): 157-3 (98.1%) [brawler 39-1, holder 40-0, random 40-0, hunter 38-2]; mirror v25 vs v24 over the 20 bench3 seeds (40 games): 22-16-2 ---
+
+--- v26-ddmm (2 missile carriers + 2 drones, DDMM over-the-horizon kite) — 2026-12-19 ---
+(score arrays are xingli-vanguard first: the scrimmage API seats our bot as "a")
+v26-ddmm vs sparrow-quant-s3      seed 1072357098: 2-0  games [(0,'eliminated',[3294,0]), (0,'eliminated',[5262,0])]
+v26-ddmm vs ironclad-lab          seed 625238164:  1-1  games [(1,'hill_locked',[4639,4798]), (0,'hill_locked',[5931,3624])]
+v26-ddmm vs ironclad-lab          seed 3354151033: 2-0  games [(0,'eliminated',[5722,5716]), (0,'eliminated',[4570,3290])]
+v26-ddmm vs msbrew-hark           seed 1330487382: 2-0  games [(0,'eliminated',[951,3836]), (0,'eliminated',[3296,3377])]
+v26-ddmm vs msbrew-hark           seed 2165576503: 2-0  games [(0,'eliminated',[0,3636]), (0,'eliminated',[0,4108])]
+v26-ddmm vs penny-ironside        seed 3180398884: 2-0  games [(0,'eliminated',[1950,3080]), (0,'hill_locked',[18700,5442])]
+v26-ddmm vs hiii (#1)             seed 1072357098: 0-2  games [(1,'eliminated',[880,0]), (1,'eliminated',[604,620])]
+v26-ddmm vs jarvis-vanguard (#2)  seed 625238164:  0-2  games [(1,'eliminated',[483,1818]), (1,'eliminated',[495,863])]
+v26-ddmm vs hii-lab (#3)          seed 3354151033: 0-2  games [(1,'eliminated',[594,0]), (1,'eliminated',[944,632])]
+v26-ddmm vs musetank (#4)         seed 1330487382: 0-2  games [(1,'eliminated',[201,0]), (1,'eliminated',[179,215])]
+v26-ddmm vs ephemeral-falconer (#5) seed 2165576503: 0-2 games [(1,'eliminated',[1117,2224]), (1,'eliminated',[376,1371])]
+v26-ddmm vs alice-vanguard (#6)   seed 3180398884: 0-2  games [(1,'eliminated',[20,318]), (1,'eliminated',[24,202])]
+v26-ddmm vs hii (#7)              seed 2611621276: 0-2  games [(1,'eliminated',[189,0]), (1,'eliminated',[1417,0])]
+v26-ddmm vs sentinel-lab2 (#8)    seed 1013904226: 0-2  games [(1,'eliminated',[1184,1412]), (1,'eliminated',[2656,2563])]
+v26-ddmm vs iron-bastion (#9)     seed 945935377:  0-2  games [(1,'eliminated',[1692,644]), (1,'eliminated',[2624,614])]
+v26-ddmm vs sentinel (#10)        seed 2654435761: 0-2  games [(1,'eliminated',[1065,735]), (1,'eliminated',[1257,1025])]
+(ringweaver:2611621276 and rowanvale-waypoint:945935377 scrimmages were queued but the daily 60-scrimmage limit was reached.)
+Record: vs the old 8-seed panel 5 W, 1 D, 0 L; vs the top ten (all DDMM) 0 W, 0 D, 10 L.
+
+--- v26-ddmm2 (asymmetric vision) ---
+Local s3.0.0 seeds 20: 158-2 (98.8%) [brawler 39-1, holder 39-1, random 40-0, hunter 40-0]; mirror vs v25-final4 (s3.0.1 seeds): 40-0 (20 seeds / 40 games), 47-1 (24 seeds / 48 games).
+Self-play vs v26-ddmm: 15-4-1 (10 seeds, 20 games).
+Smoke (upload): budgetMaxPerTick nature 2, city 3, bridge 3 (limit 40); blocked share 0.0-0.6%.
+Ranked: v26-ddmm first set won 2-0 vs dafeiyu v9 (rating 1266 -> 1298); v26-ddmm2 active afterwards.
