@@ -1,16 +1,25 @@
 // xingli-vanguard — battle.training Armor controller (Season 3 "Combined Arms", rules s3.0.1)
 //
-// v24 — centre-holding redesign.
-//  * Draft: 2 MBT + 2 scouts (12 pts).
-//  * The two MBTs and one scout take THREE DISTINCT tiles INSIDE the centre point's capture
-//    radius (the old v23 hold ring sat 5.7-9.0 tiles from the centre while the radius is 6,
-//    so the squad forfeited the 4/tick centre in almost every game and lost on points).
-//  * The second scout banks the nearer flank point and duels for it.
-//  * Direct fire replicates the engine's exact S3 ballistics (tile-exact trace, ridge height,
-//    ruins, 4-forest-tile stop, target hit band, friendly fire) before pulling the trigger —
-//    the old LOS check ignored forest and fired hundreds of shells into the woods.
-//  * Stop-to-shoot, lead by shell flight time, squad focus fire, front armour to the threat,
-//    artillery dodge, distinct spots and a proper stuck-escape.
+// v25 — centre-holding (v24) + five refinements:
+//  * Draft: 2 MBT + 2 scouts (12 pts); 2 MBT + 1 scout hold three distinct tiles inside the
+//    centre capture radius, the second scout banks the nearer flank point.
+//  * traceShot now mirrors the engine's exactShellFlies z path with the right Q16 units
+//    (dz = (zt - z0) * FP * shellSpeed / dist) and enforces the target hit band, so the squad
+//    stops firing shells that would ground on a slope or fly over the target.
+//  * Blocked-shot repositioning: when a short-range shot (<=16 tiles) at the hold point is stopped
+//    by terrain (city monument, ruin, ridge) or by a friendly hull in the lane, pick the nearest
+//    free tile that keeps the unit inside its capture circle and has a clear firing line
+//    (shellPathClear + corridorClear), and shift there for a shot instead of standing idle.
+//    (Long-range blocked shots do not drag the hull out of position.)
+//  * Anti-flank response: when an enemy APC has been in sight in the last 900 ticks (the 2-APC
+//    flank board) and the centre is not contested while a side objective is enemy-held or
+//    contested, the healthiest armed MBT hunts that point down while the other holds — but
+//    never when the point is visibly held by two or more enemy hulls (no charging a 3x MBT ball).
+//  * Brawl focus: the squad focus target is weighted by how wounded it is (finish kills),
+//    hulls keep the thick front plate turned on the threat through the whole reload, and the
+//    second scout keeps contesting with its hull low.
+//  * Stop-to-shoot, lead by shell flight time, squad focus fire, artillery dodge, distinct
+//    spots, departure stagger and a proper stuck-escape (all kept from v24).
 const FP = 65536;
 const FULL = 4096;
 const TAU = Math.PI * 2;
@@ -22,6 +31,7 @@ let spots = null;          // three centre hold tiles [{tx,ty,x,y}]
 let fields = null;         // { home, obj:[], spot:[] }
 let home = null, foe = null;
 let perUnit = null, rolesDone = false;
+let lastApcTick = -1e9;     // v25: last tick an enemy APC was in sight (anti-flank hunt is for APC boards)
 
 function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
 function angTo(ax, ay, bx, by) { return Math.round(Math.atan2(by - ay, bx - ax) / TAU * FULL) & (FULL - 1); }
@@ -187,8 +197,8 @@ function traceShot(u, spec, gun, ax, ay, target, myAlive) {
   const zt = HGT[aty * W + atx] + 3;
   const dist = Math.max(1, Math.hypot(ax - x, ay - y));
   let zFx = z0 * FP;
-  // per-tick z change in Q16.16 height units: (zt - z0) * shellSpeed(Q16 tiles/tick) / dist(tiles)
-  const dz = Math.round((zt - z0) * spd / dist);
+  // per-tick z change in Q16.16 height units (mirrors the engine's dzFx: (zt - z) * FP * shellSpeed / dist)
+  const dz = Math.round((zt - z0) * FP * spd / dist);
   const ticks = Math.ceil(gun.maxRange / spd) + 1;
   let forest = 0;
   const friendly = [];
@@ -224,7 +234,11 @@ function traceShot(u, spec, gun, ax, ay, target, myAlive) {
     }
     // does this tick's segment reach the target's hit circle before any stop?
     const th = segHit(ox, oy, x, y, ax, ay, tR);
-    if (th !== null && (stopT < 0 || th <= stopT)) return 0;
+    if (th !== null && (stopT < 0 || th <= stopT)) {
+      // the engine only lets a shell hit a ground unit when it is at/below that unit's hit band
+      const tx0 = clamp(tileOf(target.x), 0, W - 1), ty0 = clamp(tileOf(target.y), 0, H - 1);
+      if (!(zAt(th) > ((HGT[ty0 * W + tx0] + R.units[target.kind].eyeHeight + 4) << 16))) return 0;
+    }
     if (stopT >= 0) return 1;
   }
   return 1;
@@ -373,6 +387,66 @@ function corridorClear(ax, ay, bx, by) {
   return true;
 }
 
+
+// --- v25: firing-line repositioning ------------------------------------------
+// Coarse terrain check for a direct shell from (fx,fy) aimed at (tx,ty), mirroring the
+// engine's exactShellFlies z path (descends toward the aim tile's height+3 and keeps
+// descending at the same slope for the rest of the first flight tick when the target is
+// closer than one shell step). Returns true when no ridge / ruin / 4-forest stops it.
+function shellPathClear(fx, fy, tx, ty, eyeH, gun) {
+  const s0 = clamp(tileOf(fy), 0, H - 1) * W + clamp(tileOf(fx), 0, W - 1);
+  const tx0 = clamp(tileOf(tx), 0, W - 1), ty0 = clamp(tileOf(ty), 0, H - 1);
+  const z0 = HGT[s0] + eyeH, zt = HGT[ty0 * W + tx0] + 3;
+  const dx = tx - fx, dy = ty - fy;
+  const dist = Math.max(1, Math.hypot(dx, dy));
+  const limit = Math.max(dist, gun.shellSpeed) / FP;   // tiles covered by the first tick (or the full flight)
+  const step = 0.25;
+  const n = Math.ceil(limit / step);
+  let forest = 0, lastT = -1;
+  for (let i = 1; i <= n; i++) {
+    const s = i * step * FP;
+    if (s > limit * FP + 16) break;
+    const f = s / dist;
+    const x = fx + dx * f, y = fy + dy * f;
+    const t = clamp(tileOf(y), 0, H - 1) * W + clamp(tileOf(x), 0, W - 1);
+    if (t !== lastT) {
+      lastT = t;
+      if (TER[t] === 6) return false;                        // ruin blocks sight
+      if (TER[t] === 1 && ++forest >= (R.forestStopsShellsAfter || 4)) return false;
+    }
+    if (HGT[t] > z0 + (zt - z0) * f) return false;           // ridge / building above the shell path
+  }
+  return true;
+}
+
+// Find the nearest free tile inside/around the unit's hold area that has a clear firing line
+// to (tx,ty). Returns {x,y} or null. Keeps centre holders inside the capture circle.
+function findFiringSpot(u, spec, gun, tx, ty, restrictIdx) {
+  const uH = HGT[clamp(tileOf(u.y), 0, H - 1) * W + clamp(tileOf(u.x), 0, W - 1)];
+  const ob = restrictIdx >= 0 ? OBJ[restrictIdx] : null;
+  const inside = ob && Math.hypot(u.x - ob.x, u.y - ob.y) <= ob.radius + 0.5 * FP;
+  const rangeMax = gun.maxRange / FP * 0.96;
+  let best = null, bestS = -1e9;
+  for (let r = 1; r <= 4; r++) {
+    const n = r === 1 ? 8 : 16;
+    for (let k = 0; k < n; k++) {
+      const a = (k + (r & 1) * 0.5) / n * TAU;
+      const px0 = u.x + Math.cos(a) * r * FP, py0 = u.y + Math.sin(a) * r * FP;
+      const txx = tileOf(px0), tyy = tileOf(py0);
+      if (!passAt(txx, tyy)) continue;
+      const px = txx * FP + FP / 2, py = tyy * FP + FP / 2;
+      if (inside && Math.hypot(px - ob.x, py - ob.y) > ob.radius - 0.5 * FP) continue;
+      if (!corridorClear(u.x, u.y, px, py)) continue;
+      const dT = Math.hypot(tx - px, ty - py) / FP;
+      if (dT > rangeMax) continue;
+      if (!shellPathClear(px, py, tx, ty, spec.eyeHeight, gun)) continue;
+      const s = -r + (HGT[tyy * W + txx] - uH) * 0.08;
+      if (s > bestS) { bestS = s; best = { x: px, y: py }; }
+    }
+  }
+  return best;
+}
+
 globalThis.controller = {
   draft(h) {
     const d = h.draft;
@@ -415,7 +489,70 @@ globalThis.controller = {
     for (const c of cont) {
       let sc = 0;
       for (const u of myAlive) sc += unitScore(u.kind, c, Math.hypot(c.x - u.x, c.y - u.y) / FP);
+      // v25: finish the wounded — a hurt contact is worth more as the squad focus
+      if (c.hpFrac !== undefined) sc *= 1 + 1.5 * (1 - c.hpFrac / 65536);
       if (sc > focusBest) { focusBest = sc; focusId = c.id; }
+    }
+
+    for (const c of cont) if (c.kind === "apc") lastApcTick = o.tick;
+
+    // ---------- v25: anti-flank response ----------
+    // Is the centre contested by a visible enemy?  If not, and enemy capture vehicles (above all
+    // APCs, whose captureWeight 2 doubles a side point to 4/tick) are sitting on a side objective,
+    // send one of our two MBTs to kill them while the other keeps holding the centre.
+    let centreHot = false;
+    const cObs = (o.objectives || [])[cIdx];
+    if (cObs) centreHot = cObs.state === "contested" || cObs.owner === (1 - SD);
+    if (!centreHot) {
+      for (const c of cont) {
+        if (Math.hypot(c.x - OBJ[cIdx].x, c.y - OBJ[cIdx].y) <= OBJ[cIdx].radius + 2.5 * FP) { centreHot = true; break; }
+      }
+    }
+    let sideThreatIdx = -1, sideThreatD = Infinity;
+    if (!centreHot && OBJ.length > 1 && o.tick - lastApcTick <= 900) {
+      const obs = o.objectives || [];
+      for (let i = 0; i < OBJ.length; i++) {
+        if (i === cIdx) continue;
+        const ob = obs[i];
+        let threat = false, pri = 1e8;
+        if (ob && ob.owner === (1 - SD) && ob.state === "held") { threat = true; pri = 1e8; }
+        if (ob && ob.state === "contested") { threat = true; pri = 6 * FP; }
+        for (const c of cont) {
+          if (c.kind !== "apc" && c.kind !== "mbt" && c.kind !== "engineer") continue;
+          const d = Math.hypot(c.x - OBJ[i].x, c.y - OBJ[i].y);
+          if (d <= OBJ[i].radius + 3.0 * FP) {
+            threat = true;
+            const p2 = d - (c.kind === "apc" ? 4.0 * FP : 0);
+            if (p2 < pri) pri = p2;
+          }
+        }
+        if (threat) {
+          // prefer the nearer objective to our side (shorter trip) when priorities tie
+          const dHome = Math.hypot(OBJ[i].x - home[0] * FP, OBJ[i].y - home[1] * FP);
+          const p3 = pri + dHome * 0.001;
+          if (p3 < sideThreatD) { sideThreatD = p3; sideThreatIdx = i; }
+        }
+      }
+    }
+    // the healthiest armed MBT takes the hunt, the other keeps the ring
+    let hunterId = -1, hunterHp = -1, armedMbts = 0, minMbtHpFrac = 1;
+    if (sideThreatIdx >= 0) {
+      for (const u of myAlive) {
+        if (u.kind !== "mbt" || u.ammo < 5) continue;
+        armedMbts++;
+        if (u.hp > hunterHp) { hunterHp = u.hp; hunterId = u.id; }
+        const hf = u.hp / (R.units.mbt.hp || 160);
+        if (hf < minMbtHpFrac) minMbtHpFrac = hf;
+      }
+      if (armedMbts < 2) hunterId = -1;   // never leave the centre empty
+      // do not charge a side point we can see is held by two or more enemy hulls
+      if (hunterId >= 0) {
+        let near = 0;
+        for (const c of cont) {
+          if (Math.hypot(c.x - OBJ[sideThreatIdx].x, c.y - OBJ[sideThreatIdx].y) <= OBJ[sideThreatIdx].radius + 4.0 * FP) near++;
+        }
+        if (near >= 2) hunterId = -1;
+      }
     }
 
     for (const u of o.units) {
@@ -423,6 +560,12 @@ globalThis.controller = {
       const spec = R.units[u.kind], gun = spec.gun;
       const st = perUnit[u.id] || (perUnit[u.id] = { role: "centre", spotIdx: 0 });
       const order = { id: u.id };
+
+      // ---------- v25: hunter role for the second MBT when a side objective is being taken ----------
+      if (st.role !== "flank" && u.kind === "mbt") {
+        const wantHunt = (u.id === hunterId) ? sideThreatIdx : -1;
+        if (wantHunt !== st.huntObj) { st.huntObj = wantHunt; if (wantHunt >= 0) st.hx = undefined; }
+      }
 
       // ---------- target ----------
       let target = null, bestScore = -1e9;
@@ -435,23 +578,6 @@ globalThis.controller = {
         if (c.id === focusId) s *= 1.25;
         if (s > bestScore) { bestScore = s; target = c; }
       }
-      // ---------- goal ----------
-      let goalX = 0, goalY = 0, goalField = null, arriveR = 0.9, atGoal = false;
-      if (u.ammo === 0) {
-        goalX = home[0] * FP + FP / 2; goalY = home[1] * FP + FP / 2; goalField = fields.home; arriveR = 2.2;
-      } else if (st.role === "flank") {
-        const idx = pickFlank(u, o, st);
-        if (idx >= 0) {
-          const ob = OBJ[idx];
-          goalX = ob.x; goalY = ob.y; goalField = fields.obj[idx]; arriveR = 1.4;
-        } else { goalField = fields.home; goalX = home[0] * FP; goalY = home[1] * FP; }
-      } else {
-        const sp2 = spots[st.spotIdx % spots.length];
-        goalX = sp2.x; goalY = sp2.y; goalField = fields.spot[st.spotIdx % spots.length]; arriveR = 0.8;
-      }
-      const dGoal = Math.hypot(goalX - u.x, goalY - u.y) / FP;
-      atGoal = dGoal <= arriveR;
-
       const tDist = target ? Math.hypot(target.x - u.x, target.y - u.y) / FP : 999;
       const inRange = !!target && tDist <= gun.maxRange / FP * 0.99;
 
@@ -473,16 +599,56 @@ globalThis.controller = {
       }
       const stopped = Math.abs(u.speed) < 150;
 
+      // ---------- goal ----------
+      let goalX = 0, goalY = 0, goalField = null, arriveR = 0.9, atGoal = false;
+      if (u.ammo === 0) {
+        goalX = home[0] * FP + FP / 2; goalY = home[1] * FP + FP / 2; goalField = fields.home; arriveR = 2.2;
+      } else if (st.role === "flank") {
+        const idx = pickFlank(u, o, st);
+        if (idx >= 0) {
+          const ob = OBJ[idx];
+          if (st.hx !== undefined) { goalX = st.hx; goalY = st.hy; arriveR = 0.8; }
+          else { goalX = ob.x; goalY = ob.y; goalField = fields.obj[idx]; arriveR = 1.4; }
+        } else { goalField = fields.home; goalX = home[0] * FP; goalY = home[1] * FP; }
+      } else if (st.huntObj !== undefined && st.huntObj >= 0) {
+        const ob = OBJ[st.huntObj];
+        if (st.hx !== undefined) { goalX = st.hx; goalY = st.hy; arriveR = 0.8; }
+        else { goalX = ob.x; goalY = ob.y; goalField = fields.obj[st.huntObj]; arriveR = 1.8; }
+      } else {
+        const sp2 = spots[st.spotIdx % spots.length];
+        if (st.hx !== undefined) { goalX = st.hx; goalY = st.hy; arriveR = 0.8; }
+        else { goalX = sp2.x; goalY = sp2.y; goalField = fields.spot[st.spotIdx % spots.length]; arriveR = 0.8; }
+      }
+      let dGoal = Math.hypot(goalX - u.x, goalY - u.y) / FP;
+      atGoal = dGoal <= arriveR;
+      const holdNear = dGoal <= arriveR + 0.8;
+
       // ---------- shooting ----------
-      let shotOK = false, standForShot = false;
+      let shotOK = false, standForShot = false, shotBlocked = false;
       if (inRange && aimOk && u.reload <= 46) {
-        shotOK = traceShot(u, spec, gun, px, py, target, myAlive) === 0;
+        const tr = traceShot(u, spec, gun, px, py, target, myAlive);
+        shotOK = tr === 0;
         if (shotOK) {
           standForShot = true;
           if (u.reload === 0 && stopped) order.fire = true;
-        }
+        } else if (tr === 1 || tr === 2) shotBlocked = true;   // terrain/monument in the way, or a friendly hull in the lane
       }
       const firingNow = order.fire === true;
+
+      // ---------- v25: when the shot is blocked at the hold point, shift to a nearby tile with a firing line ----------
+      if (shotBlocked && holdNear && tDist <= 16 && !(st.huntObj >= 0) && u.ammo !== 0 && !standForShot && o.tick >= (st.repostEval || 0)) {
+        st.repostEval = o.tick + 10;
+        let rIdx = -1;
+        if (st.role !== "flank") rIdx = cIdx;
+        else if (st.objIdx !== undefined && st.objIdx >= 0) rIdx = st.objIdx;
+        const cand = findFiringSpot(u, spec, gun, px, py, rIdx);
+        if (cand) {
+          st.hx = cand.x; st.hy = cand.y;
+          goalX = cand.x; goalY = cand.y; goalField = null; arriveR = 0.8;
+          dGoal = Math.hypot(goalX - u.x, goalY - u.y) / FP;
+          atGoal = dGoal <= arriveR;
+        }
+      }
 
       // ---------- movement ----------
       let wantAngle = null, throttle = 0, dodging = false;
@@ -500,16 +666,27 @@ globalThis.controller = {
         if (u.ammo === 0) {
           if (!atGoal && goalField) { const step = descend(u, goalField); if (step) { wantAngle = step.angle; throttle = FP; moving = true; } }
         } else if (standForShot) {
-          // brake and hold the hull steady for the shot
+          // brake and hold the hull steady for the shot; while reloading, keep the thick front plate on the threat
+          if (u.reload > 0 && target && tDist < 22) {
+            const d = angDiff(u.heading, angTo(u.x, u.y, target.x, target.y));
+            if (Math.abs(d) > 120) order.steer = clamp(Math.round(d / spec.turnRate * FP), -Math.round(FP * 0.8), Math.round(FP * 0.8));
+          }
         } else if (atGoal) {
           // hold position: face the threat with the thick front plate while reloading
-          if (target && tDist < 16 && u.reload > 25) {
+          if (target && tDist < 22 && u.reload > 0) {
             const d = angDiff(u.heading, angTo(u.x, u.y, target.x, target.y));
-            if (Math.abs(d) > 200) order.steer = clamp(Math.round(d / spec.turnRate * FP), -Math.round(FP * 0.8), Math.round(FP * 0.8));
+            if (Math.abs(d) > 120) order.steer = clamp(Math.round(d / spec.turnRate * FP), -Math.round(FP * 0.8), Math.round(FP * 0.8));
           }
         } else if (goalField) {
           const step = descend(u, goalField);
           if (step) { wantAngle = step.angle; throttle = FP; moving = true; }
+        } else if (goalX || goalY) {
+          if (corridorClear(u.x, u.y, goalX, goalY)) {
+            wantAngle = angTo(u.x, u.y, goalX, goalY); throttle = FP; moving = true;
+          } else {
+            const step = descend(u, fields.spot[st.spotIdx % spots.length] || fields.home);
+            if (step) { wantAngle = step.angle; throttle = FP; moving = true; }
+          }
         }
       }
 
