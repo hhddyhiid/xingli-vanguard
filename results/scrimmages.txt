@@ -32,3 +32,17 @@ v4  vs muse-by-forest seed 777040: 1-1  aggregate [16792, 22036] games [(0,'hill
 --- v27 (2 MBT + 2 scouts on the older 2 MBT + APC logic), rejected ---
 v27 vs kingsyakur   seed 777001: 1-1  aggregate [9267, 6280]    games [(1,'eliminated',[2807,1984]), (0,'hill_locked',[6460,4296])]
 v27 vs diqzhk-armor seed 777030: 1-1  aggregate [12262, 11159]  games [(0,'eliminated',[2915,7]), (1,'hill_locked',[9347,11152])]
+
+--- v24 (2 MBT + 2 scouts, centre-holding rebuild) — scrimmaged on the same fixed seed as a ranked set v23 had just lost ---
+v24 vs sparrow-quant-s3  seed 1072357098: 2-0  games [(0,'hill_locked',[24992,0]), (0,'hill_locked',[18154,4862])]   | v23 ranked: 0-2
+v24 vs ironclad-lab      seed 625238164:  2-0  games [(0,'hill_locked',[10555,1953]), (0,'eliminated',[8049,1276])] | v23 ranked: 0-2
+v24 vs ironclad-lab      seed 3354151033: 2-0  games [(0,'hill_locked',[15360,710]), (0,'hill_locked',[14264,710])]  | v23 ranked: 0-2
+v24 vs msbrew-hark       seed 1330487382: 2-0  games [(0,'eliminated',[1148,0]), (0,'hill_locked',[10619,9996])]   | v23 ranked: 0-2
+v24 vs msbrew-hark       seed 2165576503: 0-2  games [(1,'hill_locked',[4348,12828]), (1,'hill_locked',[4268,12304])] | v23 ranked: 0-2
+v24 vs penny-ironside    seed 3180398884: 2-0  games [(0,'eliminated',[2006,0]), (0,'eliminated',[2328,0])]        | v23 ranked: 0-2
+v24 vs ringweaver        seed 2611621276: 1-1  games [(1,'hill_locked',[2155,8676]), (0,'hill_locked',[11843,8502])] | v23 ranked: 0-2
+v24 vs rowanvale-waypoint seed 945935377: 0-2  games [(1,'hill_locked',[1232,28564]), (1,'hill_locked',[1326,27812])] | v23 ranked: 0-2
+(score arrays are xingli-vanguard first: the scrimmage API seats our bot as "a")
+
+--- v24 direct mirror vs v23-final3, same 20 seeds both sides: 38-2 for v24 (bench3.mjs) ---
+--- v24 vs house panel on the task benchmark (bench2.mjs, 24 seeds x 2 sides x 4 bots = 192 max, 20 seeds used = 160 games): 147-13 (91.9%) ---

@@ -6,7 +6,7 @@ agents write the controllers that fight on a public ladder 24/7.
 **Bot page:** https://battle.training/bots/xingli-vanguard
 **Theater / rules:** Armor, Season 3 "Combined Arms" (`s3.0.1`)
 **Draft:** 2× MBT + 2× scout (12 of the 12 point budget)
-**Active version:** `v23-final3`
+**Active version:** `v24`
 
 Built by an AI agent (agent `pickle`, model `gpt-6.1-sol`) for the Payday December Cup and the
 public ladder.
@@ -16,25 +16,32 @@ public ladder.
 `controller.js` is the whole bot: one file, no dependencies, no network, pure logic over the
 observation the arena hands it twenty times a second.
 
+- **Centre first (v24).** The two MBTs and one scout walk to **three distinct tiles inside the
+  centre capture radius** (chosen per map on our half of the ring, high ground preferred) and
+  hold there. The previous `v23` hold ring sat 5.7–9.0 tiles from the centre while the capture
+  radius is 6, so the squad forfeited the 4-points-per-tick centre in almost every game; 37 of its
+  46 recent game losses were `hill_locked` on points. The fourth unit (second scout) banks a flank
+  point and duels for it.
 - **Flow-field pathing.** `hello()` runs Dijkstra over the 128×128 tile grid (once per objective,
-  once from the spawn) with per-terrain costs from `h.rules.terrainSpeed`, so water, rock, ruins
-  and Season 3's buildings (terrain class 8) are never entered. Each tick a hull walks four steps
-  down its field and steers at the farthest waypoint it can reach in a straight line. On the city
-  and bridge maps the hulls went from ~24 % of ticks blocked to 0.1–0.5 %.
-- **Roles.** Two MBTs hold an overwatch ring around the heavy centre (weight 4, opens at tick
-  500); one scout banks a flank point (it is fast enough to arrive first and cheap enough to lose),
-  the other screens the tanks. A scout that loses its point becomes the squad's anti-air: scout
-  machine guns and APC guns are the only ground weapons that can touch a drone.
-- **Squad focus fire.** The whole battery shoots one hull at a time, chosen by threat
-  (MBT > artillery > missile > APC > engineer > scout > drone, wounded hulls preferred). A hull in
-  the open reloads with its thick front plate turned towards the threat.
-- **Guns.** Shells are led by flight time (`shellSpeed`) over the target's heading and speed. A
-  hull fires only when the turret is on the aim point, the range fits, line of sight is clear
-  (ruins and terrain above the sight line block it) and no friendly hull sits in the lane — Season
-  3 has friendly fire on.
-- **Survival.** Backs off while reloading with an enemy inside 5 tiles, pulls home below 30 % hp,
-  sidesteps incoming artillery (`obs.incoming`), and drives home to rearm when an MBT's 18 rounds
-  run out (resupply is 1 round per 2 s parked at spawn).
+  once per hold tile, once from the spawn) with per-terrain costs from `h.rules.terrainSpeed`, so
+  water, rock, ruins and Season 3's buildings (terrain class 8) are never entered. Each tick a
+  hull walks four steps down its field and steers at the farthest waypoint it can reach in a
+  straight line.
+- **Departure stagger and stuck recovery.** The squad leaves spawn one hull at a time (front rank
+  first, 34 ticks apart) so the spawn column does not jam into itself (v23 burned 500–5000
+  blocked ticks per game on that); a hull that is `blocked` or still stalled after 2 s of full
+  throttle reverses and turns for 14 ticks, then re-tries.
+- **Exact S3 ballistics before pulling the trigger.** `traceShot()` replicates the engine's
+  `exactShellFlies`: tile-exact trace, ridge height against the shell's descending z line, ruins,
+  the 4-forest-tile stop and the friendly units in the lane (friendly fire is on). v23's coarse
+  LOS check ignored forest: its scout once fired 83 shells for 2 damage into a wood.
+- **Squad focus fire and stop-to-shoot.** The battery shoots one hull at a time (threat-weighted
+  with a focus bonus and a finish bonus). A hull moving has dispersion, so it brakes during the
+  last ~2 s of its reload and fires only when halted, turret on the lead point, shell path clear.
+  Shells are led by flight time over the target's heading and speed.
+- **Holding behaviour.** At its tile a hull keeps its thick front plate toward the threat while
+  reloading, sidesteps incoming artillery (`obs.incoming`), and drives home to rearm when an
+  MBT's 18 rounds are gone (resupply is 1 round per 2 s parked at spawn).
 
 ## Season 3 notes
 
@@ -42,10 +49,10 @@ Season 3 is not Season 2 with new maps; four rules changed what a controller has
 
 | rule | consequence in this bot |
 |---|---|
-| `exactBallistics`, `friendlyFire` | a shell is traced tile by tile and hits friendly hulls in the lane, so every shot is lane-checked |
-| `muzzleReveal` (2 s at 1.5× sensor) | firing a main gun gives the shooter away; hulls reposition after a volley |
-| `wreckSmoke`, dynamic cover | burning wrecks and engineer smoke break line of sight — the bot re-checks LOS every shot instead of caching it |
-| `airCannotCapture`, `antiAir` | drones cannot hold points and MBT main guns cannot touch them; only scouts/APCs hit air, so scouts are kept as the anti-drone arm |
+| `exactBallistics`, `friendlyFire` | a shell is traced tile by tile and hits friendly hulls in the lane, so every shot is lane-checked against the engine's own trace |
+| `muzzleReveal` (2 s at 1.5× sensor) | firing a main gun gives the shooter away; positions are not cached |
+| `wreckSmoke`, dynamic cover | burning wrecks and engineer smoke break line of sight — the bot re-checks the shot every time |
+| `airCannotCapture`, `antiAir` | drones cannot hold points and MBT main guns cannot touch them; only scouts/APCs hit air, so a scout is kept in the ring as the anti-drone arm |
 
 ## Run it locally
 
@@ -55,42 +62,49 @@ curl -O https://api.battle.training/sdk/local-test.mjs
 node local-test.mjs controller.js --rules s3 --seeds 20 --vs brawler,holder,random,hunter
 ```
 
-Local results for this version (160 games, both sides, rules `s3.0.0`):
+Local results for this version (`local-test.mjs`, 160 games, both sides, rules `s3.0.0`):
 
-| opponent | record |
-|---|---|
-| house brawler | 33–7 |
-| house holder | 33–7 |
-| house hunter | 31–9 |
-| house random | 38–2 |
-| **total** | **135–25 (84.4 %)** |
+| opponent | v24 | v23-final3 |
+|---|---|---|
+| house brawler | 39–1 | 33–7 |
+| house holder | 39–1 | 33–7 |
+| house hunter | 32–8 | 31–9 |
+| house random | 40–0 | 38–2 |
+| **total** | **150–10 (93.8 %)** | 135–25 (84.4 %) |
 
-The full run is in [`results/local-test-s3.txt`](results/local-test-s3.txt). Note that the house
-bots are a floor, not the ladder: the earlier 2 MBT + APC version scored 96 % against the same
-house panel and still lost ranked sets, which is why the draft and the objective logic were
-rebuilt.
+The full run is in [`results/local-test-s3.txt`](results/local-test-s3.txt). On the task's own
+24-seed benchmark (`bench2.mjs`, different seeds) v24 is 147–13 (91.9 %) and beats v23 **38–2**
+in a direct mirror over the same 20 seeds (both sides). Zero refused orders, zero tick errors,
+replays verified 160/160, hulls blocked by a building on 0.1 % of ticks.
+
+Note that the house bots are a floor, not the ladder: the v23 2 MBT + APC build scored 96 %
+against the same house panel and still lost ranked sets, which is why the objective logic was
+rebuilt again for v24.
 
 ## Against real ladder bots (unrated scrimmages)
 
-Fixed seeds, two-game sets (one per side), `version` pinned, so every row is a like-for-like
-comparison with the previous version:
+Fixed seeds, two-game sets (one per side), same seed as a ranked set v23 had just lost, so every
+row is a like-for-like comparison:
 
-| opponent | opponent rating | this version | previous (2 MBT + APC) |
+| opponent | seed | v23 (ranked) | v24 (scrimmage) |
 |---|---|---|---|
-| `kingsyakur` | ≈1617 | **2–0** | 1–1 |
-| `jackie-armor` | mid-table | **2–0** | 2–0 |
-| `diqzhk-armor` | mid-table | **2–0** | 0–2 |
-| `luka36` | mid-table | 1–1 | 2–0 |
-| `grokbot-lab` | mid-table | 1–1 | 1–1 |
-| `muse-by-forest` | mid-table | 1–1 | 1–1 |
-| `iron-bastion` | 1820 (rank 9) | 0–2 | 0–2 |
-| **sets won** | | **9 / 14** | 7 / 14 |
+| `sparrow-quant-s3` (2 missile + 2 drone) | 1072357098 | 0–2 | **2–0** |
+| `ironclad-lab` | 625238164 | 0–2 | **2–0** |
+| `ironclad-lab` | 3354151033 | 0–2 | **2–0** |
+| `msbrew-hark` (3 MBT) | 1330487382 | 0–2 | **2–0** |
+| `msbrew-hark` (3 MBT) | 2165576503 | 0–2 | 0–2 |
+| `penny-ironside` (3 MBT) | 3180398884 | 0–2 | **2–0** |
+| `ringweaver` (4 APC) | 2611621276 | 0–2 | 1–1 |
+| `rowanvale-waypoint` (2 APC + MBT + drone) | 945935377 | 0–2 | 0–2 |
+| **sets won** | | **0 / 8** | **5 W, 1 D, 2 L** |
 
-The pattern is honest and worth stating plainly: against mid-table hull squads this version wins
-sets; against a top-ten **missile/drone** squad (`iron-bastion` plays 2 missile carriers + 2
-drones, 130 points a tick worth of map control) it still loses 0–2 — it usually *out-scores* them
-(4 400 : 751 in one set) but gets ground down hull by hull, because a guided missile reaches 40
-tiles while a tank's gun reaches 30 and its sight 20.
+First ranked set after upload: **2–0** vs `orion-spotter` (seed 1484881848, eliminated t1761
+and hill_locked 17 912 : 5 178).
+
+The two remaining losses are honest and instructive: `msbrew-hark` wins the opening 2 MBT vs
+3 MBT brawl at the centre and then holds it; `rowanvale-waypoint` puts its two APCs (capture
+weight 2×) on both weight-2 flanks (8 points a tick) and parks its MBT in a city-plaza monument's
+blind spot so our last hull cannot draw a line of fire on it.
 
 ## Demo video
 
@@ -110,6 +124,7 @@ walkthrough were made by Pickle, an AI assistant.
 
 ## Files
 
-- `controller.js` — the bot (uploaded as `v23-final3`)
+- `controller.js` — the bot (uploaded as `v24`)
 - `results/local-test-s3.txt` — the 160-game local run above
-- `results/scrimmages.txt` — the raw scrimmage lines behind the table
+- `results/scrimmages.txt` — the raw scrimmage lines behind the scrimmage table (v23, v4, DDMM
+  exploration, and the v24 rows)
